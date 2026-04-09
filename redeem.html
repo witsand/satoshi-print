@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Claim Your Bitcoin Voucher</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1.25rem 4rem;
+    }
+
+    .redeem-header {
+      text-align: center;
+      max-width: 480px;
+      width: 100%;
+      margin-bottom: 1.5rem;
+    }
+
+    .redeem-bolt { font-size: 3rem; margin-bottom: 0.5rem; }
+    .redeem-header h1 { font-size: 1.6rem; margin-bottom: 0.4rem; }
+    .redeem-header p { font-size: 0.95rem; }
+
+    .redeem-card {
+      max-width: 480px;
+      width: 100%;
+    }
+
+    /* QR display */
+    .qr-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      padding: 1.5rem;
+    }
+
+    .qr-wrap {
+      background: #fff;
+      padding: 10px;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(247,147,26,0.2);
+    }
+
+    .lnurl-copy-row {
+      display: flex;
+      gap: 0.5rem;
+      width: 100%;
+      align-items: center;
+    }
+
+    .lnurl-text {
+      flex: 1;
+      font-family: monospace;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.6rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Steps */
+    .steps { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 0.25rem; }
+
+    .step {
+      display: flex;
+      gap: 0.75rem;
+      align-items: flex-start;
+    }
+
+    .step-num {
+      width: 1.75rem;
+      height: 1.75rem;
+      border-radius: 50%;
+      background: var(--orange);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .step-text { padding-top: 0.2rem; }
+    .step-text strong { display: block; font-size: 0.9rem; }
+    .step-text span { font-size: 0.82rem; color: var(--text-muted); }
+
+    /* Wallet buttons */
+    .wallet-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 0.5rem;
+      margin-top: 0.25rem;
+    }
+
+    .wallet-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.75rem 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg-card-hover);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+
+    .wallet-btn:hover {
+      border-color: var(--orange);
+      color: var(--orange);
+    }
+
+    .wallet-icon { font-size: 1.4rem; }
+
+    /* FAQ accordion */
+    .faq-item {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .faq-item:last-child { border-bottom: none; }
+
+    .faq-question {
+      width: 100%;
+      background: none;
+      border: none;
+      text-align: left;
+      padding: 0.875rem 0;
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .faq-question:hover { color: var(--orange); }
+    .faq-chevron { transition: transform 0.2s; flex-shrink: 0; }
+    .faq-item.open .faq-chevron { transform: rotate(180deg); }
+
+    .faq-answer {
+      display: none;
+      padding-bottom: 0.875rem;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .faq-item.open .faq-answer { display: block; }
+
+    /* Error state */
+    .error-state {
+      text-align: center;
+      padding: 3rem 1rem;
+    }
+  </style>
+</head>
+<body>
+
+<div class="redeem-header">
+  <div class="redeem-bolt">⚡</div>
+  <h1>You've received a Bitcoin voucher!</h1>
+  <p>Open your Lightning wallet and scan or paste the code below to claim your sats.</p>
+</div>
+
+<div class="redeem-card" id="redeem-card">
+
+  <!-- QR + copy -->
+  <div class="card" style="padding:0;">
+    <div class="qr-container">
+      <div class="qr-wrap" id="redeem-qr"></div>
+      <div class="lnurl-copy-row">
+        <div class="lnurl-text" id="lnurl-display">Loading…</div>
+        <button class="btn btn-sm btn-secondary" id="btn-copy-lnurl">Copy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Steps -->
+  <div class="card" style="margin-top:1rem;">
+    <h3 style="margin-bottom:1rem;">How to claim</h3>
+    <div class="steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-text">
+          <strong>Get a Lightning wallet</strong>
+          <span>Don't have one? See recommended wallets below.</span>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-text">
+          <strong>Scan or paste the QR / code</strong>
+          <span>Look for "Scan" or "Paste invoice" in your wallet.</span>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-text">
+          <strong>Confirm and receive your sats</strong>
+          <span>The Bitcoin will arrive instantly in your wallet.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wallet deep-links -->
+  <div class="card" style="margin-top:1rem;">
+    <h3 style="margin-bottom:0.75rem;">Open in your wallet</h3>
+    <div class="wallet-grid">
+      <a class="wallet-btn" id="wlink-phoenix" href="#" target="_blank">
+        <span class="wallet-icon">🐦</span>Phoenix
+      </a>
+      <a class="wallet-btn" id="wlink-wos" href="#" target="_blank">
+        <span class="wallet-icon">💸</span>Wallet of Satoshi
+      </a>
+      <a class="wallet-btn" id="wlink-breez" href="#" target="_blank">
+        <span class="wallet-icon">💚</span>Breez
+      </a>
+      <a class="wallet-btn" id="wlink-blink" href="#" target="_blank">
+        <span class="wallet-icon">⚡</span>Blink
+      </a>
+    </div>
+    <p style="font-size:0.78rem;margin-top:0.75rem;color:var(--text-muted);">
+      Tap your wallet's name above — if you have it installed, it will open automatically.
+    </p>
+  </div>
+
+  <!-- FAQ -->
+  <div class="card" style="margin-top:1rem;">
+    <h3 style="margin-bottom:0.75rem;">Questions</h3>
+    <div class="faq-list">
+
+      <div class="faq-item">
+        <button class="faq-question">
+          What is Bitcoin Lightning?
+          <span class="faq-chevron">▾</span>
+        </button>
+        <div class="faq-answer">
+          Bitcoin Lightning is an instant, low-fee payment network built on top of Bitcoin. Sats (satoshis) are the smallest unit of Bitcoin — 1 Bitcoin = 100,000,000 sats. Your voucher holds a real amount of sats that you can keep or spend anywhere Lightning is accepted.
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-question">
+          Which wallet should I use?
+          <span class="faq-chevron">▾</span>
+        </button>
+        <div class="faq-answer">
+          For beginners we recommend <strong>Phoenix</strong> (self-custody, easy setup) or <strong>Wallet of Satoshi</strong> (custodial, zero setup). Both are free and available on iOS and Android. Phoenix gives you full control over your funds; Wallet of Satoshi is simpler but holds sats on your behalf.
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-question">
+          Does this voucher expire?
+          <span class="faq-chevron">▾</span>
+        </button>
+        <div class="faq-answer">
+          Yes — the expiry countdown starts from when the voucher is funded by the sender. The expiry period is set by the person who created the voucher. If you're reading this, it should still be valid. Claim it as soon as possible to be safe.
+        </div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-question">
+          Is this safe?
+          <span class="faq-chevron">▾</span>
+        </button>
+        <div class="faq-answer">
+          The voucher is powered by <strong>satoshi-note</strong>, an open-source Lightning voucher server. The code that generated this voucher is client-side only — your private key never leaves your device. The funds are held on the server until claimed or refunded.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div><!-- /redeem-card -->
+
+<script src="voucher-sdk.js"></script>
+<script src="redeem.js"></script>
+</body>
+</html>

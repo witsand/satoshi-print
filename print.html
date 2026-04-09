@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Print Vouchers — Satoshi Print</title>
+  <link rel="stylesheet" href="style.css?v=18">
+  <!-- QR code library -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    /* Screen-only layout */
+    .print-toolbar {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      padding: 0.875rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .print-toolbar-left { display: flex; align-items: center; gap: 1rem; }
+    .print-toolbar-right { display: flex; align-items: center; gap: 0.5rem; }
+
+    .batch-title-display { font-weight: 600; font-size: 1rem; }
+    .batch-meta-display  { font-size: 0.8rem; color: var(--text-muted); }
+
+    .preview-area {
+      padding: 2rem 1.5rem;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    /* Batch fund section (screen) */
+    .batch-fund-section {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 2rem;
+      display: flex;
+      gap: 2rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .batch-fund-section .fund-qr-wrap {
+      flex-shrink: 0;
+      background: #fff;
+      padding: 0.5rem;
+      border-radius: 8px;
+    }
+
+    .batch-fund-info { flex: 1; min-width: 200px; }
+    .batch-fund-info h2 { color: var(--orange); margin-bottom: 0.35rem; }
+    .batch-fund-info p  { font-size: 0.875rem; }
+
+    .copy-lnurl {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      margin-top: 0.75rem;
+    }
+
+    .lnurl-display {
+      flex: 1;
+      font-family: monospace;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.6rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Voucher card grid (screen preview) */
+    .voucher-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    /* Screen voucher card */
+    .voucher-card-screen {
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: stretch;
+      overflow: hidden;
+      transition: border-color 0.15s;
+      min-height: 140px;
+    }
+
+    .voucher-card-screen.theme-dark {
+      background: linear-gradient(to right, #1a3a5c 66.67%, #F7931A 66.67%);
+      border-color: rgba(247,147,26,0.4);
+    }
+
+    .voucher-card-screen.theme-dark .vc-qr-zone-screen:last-child {
+      background: transparent;
+    }
+
+    .voucher-card-screen.theme-dark .vc-sep-screen {
+      background: rgba(255,255,255,0.15);
+      margin: 0;
+    }
+
+    .voucher-card-screen.theme-dark .vc-qr-zone-screen:last-child .vc-title-screen {
+      color: #fff !important;
+    }
+
+    .voucher-card-screen.theme-light {
+      background: #ffffff;
+      border-color: var(--orange);
+      color: #1a1a2e;
+    }
+
+    .vc-qr-zone-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      gap: 4px;
+    }
+
+    .vc-qr-zone-screen .qr-wrap {
+      background: #fff;
+      padding: 4px;
+      border-radius: 4px;
+    }
+
+    .vc-qr-label-screen {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      opacity: 0.55;
+    }
+
+    .vc-center-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem 0.75rem;
+      text-align: center;
+      gap: 4px;
+    }
+
+    .vc-bolt-screen { font-size: 1.5rem; }
+
+    .vc-title-screen {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--orange);
+      letter-spacing: 0.05em;
+    }
+
+    .vc-batch-name-screen {
+      font-size: 0.75rem;
+      opacity: 0.65;
+    }
+
+    .vc-divider-screen {
+      width: 60%;
+      height: 1px;
+      background: rgba(247,147,26,0.25);
+      margin: 2px 0;
+    }
+
+    .vc-expiry-screen { font-size: 0.7rem; opacity: 0.6; }
+
+    .vc-cta-screen {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--orange);
+      margin-top: 2px;
+    }
+
+    .vc-sep-screen {
+      width: 1px;
+      background: rgba(247,147,26,0.15);
+      margin: 12px 0;
+      flex-shrink: 0;
+    }
+
+    .voucher-num {
+      font-size: 0.65rem;
+      opacity: 0.4;
+      position: absolute;
+      top: 6px;
+      right: 8px;
+    }
+
+    .voucher-card-screen { position: relative; }
+
+    /* Fund QR smaller, claim QR larger on screen preview */
+    .vc-qr-zone-screen:first-child .qr-wrap canvas { width: 60px !important; height: 60px !important; }
+    .vc-qr-zone-screen:last-child  .qr-wrap canvas { width: 90px !important; height: 90px !important; }
+
+    /* Theme toggle inside card */
+    .theme-toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.85rem;
+      color: var(--text-dim);
+    }
+  </style>
+</head>
+<body>
+
+<div class="print-toolbar no-print">
+  <div class="print-toolbar-left">
+    <button class="btn btn-ghost btn-sm" onclick="history.back()">← Back</button>
+    <div>
+      <div class="batch-title-display" id="toolbar-title">Loading…</div>
+      <div class="batch-meta-display" id="toolbar-meta"></div>
+    </div>
+  </div>
+  <div class="print-toolbar-right">
+    <div class="theme-toggle-row">
+      <span>Card style:</span>
+      <button class="pill selected" id="btn-card-dark" onclick="setCardTheme('dark')">🌑 Dark</button>
+      <button class="pill" id="btn-card-light" onclick="setCardTheme('light')">☀️ Light</button>
+    </div>
+    <button class="btn btn-primary" onclick="window.print()">🖨 Print</button>
+  </div>
+</div>
+
+<div class="preview-area" id="preview-area">
+  <div id="loading" style="text-align:center;padding:4rem;color:var(--text-muted);">
+    <div class="spinner" style="width:2rem;height:2rem;border-color:rgba(247,147,26,0.3);border-top-color:var(--orange);margin:0 auto 1rem;"></div>
+    Generating voucher cards…
+  </div>
+</div>
+
+<!-- Print-only content is injected here by JS -->
+<div id="print-content" style="position:absolute;left:-9999px;top:0;width:210mm;"></div>
+
+<script src="voucher-sdk.js?v=18"></script>
+<script src="print.js?v=18"></script>
+</body>
+</html>

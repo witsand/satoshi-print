@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Satoshi Print</title>
+  <link rel="stylesheet" href="style.css?v=18">
+  <style>
+    /* ── Page-specific extras ── */
+    #app { padding-bottom: 3rem; }
+
+    /* Setup screen overlay */
+    #view-setup { display: none; }
+    #view-setup.active { display: flex; }
+
+    /* Main views */
+    .main-wrap { display: none; padding-top: 1rem; }
+    .main-wrap.active { display: block; }
+
+    /* View sections */
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Create section */
+    .create-section-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .section-gap { margin-bottom: 1.5rem; }
+
+    /* Settings panel */
+    #settings-panel {
+      position: fixed;
+      top: 0; right: 0; bottom: 0;
+      width: min(360px, 100vw);
+      background: var(--bg-card);
+      border-left: 1px solid var(--border);
+      padding: 1.5rem;
+      z-index: 200;
+      transform: translateX(100%);
+      transition: transform 0.25s ease;
+      overflow-y: auto;
+    }
+
+    #settings-panel.open { transform: translateX(0); }
+
+    #settings-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 199;
+    }
+
+    #settings-overlay.open { display: block; }
+
+    .settings-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.5rem;
+    }
+
+    /* Batch expand */
+    .batch-voucher-list {
+      margin-top: 0.75rem;
+      border-top: 1px solid var(--border);
+      padding-top: 0.75rem;
+      display: none;
+    }
+
+    .batch-voucher-list.open { display: block; }
+
+    .voucher-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.35rem 0;
+      font-size: 0.8rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .voucher-row:last-child { border-bottom: none; }
+
+    .voucher-pubkey { font-family: monospace; color: var(--text-muted); font-size: 0.75rem; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ══════════════════════════════════════════════════════
+       SETUP SCREEN (first run)
+  ══════════════════════════════════════════════════════ -->
+  <div id="view-setup" class="setup-screen">
+    <div class="setup-card card">
+      <div class="setup-logo">
+        <span class="bolt-big">⚡</span>
+        <h1>Satoshi Print</h1>
+        <p>Create and print Bitcoin Lightning vouchers in seconds.</p>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="setup-server-url">Voucher Server URL</label>
+        <input class="form-input" type="url" id="setup-server-url"
+          value="https://satbase.co.za" placeholder="https://satbase.co.za">
+        <div class="form-hint">The satoshi-note server to use for creating vouchers.</div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="setup-refund-code">
+          Refund Code
+          <span class="tooltip-wrap">
+            <span class="tooltip-icon">?</span>
+            <span class="tooltip-text">Unfunded or expired voucher balances are automatically refunded to this Lightning address or BOLT12 offer.</span>
+          </span>
+        </label>
+        <input class="form-input" type="text" id="setup-refund-code"
+          placeholder="e.g. yourname@wallet.com or a BOLT12 offer">
+        <div class="form-hint">Where expired/unfunded sats get returned to.</div>
+      </div>
+
+      <div class="form-group">
+        <label class="checkbox-label">
+          <input type="checkbox" id="setup-terms">
+          <span>I accept the terms and understand these vouchers hold real Bitcoin on the Lightning Network.</span>
+        </label>
+      </div>
+
+      <div id="setup-error" class="alert alert-error" style="display:none;margin-bottom:1rem;"></div>
+
+      <button class="btn btn-primary btn-lg" id="setup-submit">
+        Get Started →
+      </button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       MAIN APP (after setup)
+  ══════════════════════════════════════════════════════ -->
+  <div id="main-wrap" class="main-wrap">
+    <header class="site-header">
+      <div class="container">
+        <a class="site-logo" href="#">
+          <span class="bolt">⚡</span>
+          Satoshi Print
+        </a>
+        <div class="header-actions">
+          <button class="btn-icon" id="btn-theme" title="Toggle theme">🌙</button>
+          <button class="btn-icon" id="btn-settings" title="Settings">⚙️</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="container">
+      <nav class="nav-tabs">
+        <button class="nav-tab active" data-tab="create">Create</button>
+        <button class="nav-tab" data-tab="batches">My Batches</button>
+      </nav>
+
+      <!-- ── Create View ── -->
+      <div id="view-create" class="view active">
+        <div class="section-gap">
+          <div class="create-section-title">Batch Name</div>
+          <input class="form-input" type="text" id="create-name"
+            placeholder="e.g. Christmas 2025, Conference, Tips…">
+        </div>
+
+        <div class="section-gap">
+          <div class="create-section-title">Quantity (vouchers)</div>
+          <div class="pill-group" id="qty-group">
+            <button class="pill" data-value="3">3</button>
+            <button class="pill selected" data-value="7">7</button>
+            <button class="pill" data-value="11">11</button>
+            <button class="pill" data-value="15">15</button>
+            <button class="pill" data-value="31">31</button>
+          </div>
+        </div>
+
+        <div class="section-gap">
+          <div class="create-section-title">
+            Expiry
+            <span class="tooltip-wrap" style="margin-left:0.35rem">
+              <span class="tooltip-icon">?</span>
+              <span class="tooltip-text">Relative — countdown starts from when the voucher is first funded.</span>
+            </span>
+          </div>
+          <div class="pill-group" id="expiry-group">
+            <button class="pill" data-value="259200" data-label="3 days">3 days</button>
+            <button class="pill selected" data-value="604800" data-label="1 week">1 week</button>
+            <button class="pill" data-value="1209600" data-label="2 weeks">2 weeks</button>
+            <button class="pill" data-value="2592000" data-label="1 month">1 month</button>
+          </div>
+        </div>
+
+        <div id="create-error" class="alert alert-error" style="display:none;margin-bottom:1rem;"></div>
+
+        <button class="btn btn-primary btn-lg" id="btn-create">
+          ⚡ Create Vouchers
+        </button>
+      </div>
+
+      <!-- ── Batches View ── -->
+      <div id="view-batches" class="view">
+        <div id="batch-list-container">
+          <!-- populated by app.js -->
+        </div>
+      </div>
+
+    </div><!-- /container -->
+  </div><!-- /main-wrap -->
+
+  <!-- ══════════════════════════════════════════════════════
+       SETTINGS PANEL (slide-in)
+  ══════════════════════════════════════════════════════ -->
+  <div id="settings-overlay"></div>
+  <div id="settings-panel">
+    <div class="settings-header">
+      <h2>Settings</h2>
+      <button class="btn-icon" id="btn-close-settings">✕</button>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="s-server-url">Voucher Server URL</label>
+      <input class="form-input" type="url" id="s-server-url">
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="s-refund-code">
+        Refund Code
+        <span class="tooltip-wrap">
+          <span class="tooltip-icon">?</span>
+          <span class="tooltip-text">Where expired/unfunded sats are refunded to.</span>
+        </span>
+      </label>
+      <input class="form-input" type="text" id="s-refund-code">
+    </div>
+
+    <button class="btn btn-primary" id="btn-save-settings">Save Changes</button>
+
+    <div id="settings-saved" class="alert alert-success" style="display:none;margin-top:0.75rem;">
+      ✓ Settings saved.
+    </div>
+
+    <div class="danger-zone" style="margin-top:2rem;">
+      <h3>Danger Zone</h3>
+      <p style="margin-bottom:0.75rem;font-size:0.85rem;">This will delete all local batch data. Vouchers on the server are unaffected.</p>
+      <button class="btn btn-danger btn-sm" id="btn-clear-data">Clear All Local Data</button>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<script src="voucher-sdk.js?v=18"></script>
+<script src="app.js?v=18"></script>
+</body>
+</html>
