@@ -8,16 +8,232 @@ var cardTheme = localStorage.getItem('spCardTheme') || 'dark';
 var appTheme = localStorage.getItem('spTheme') || 'dark';
 document.documentElement.setAttribute('data-theme', appTheme);
 
-function buildClaimUrl(frontendUrl, serverUrl, secret) {
+function buildClaimUrl(frontendUrl, serverUrl, secret, lang) {
   var base = (frontendUrl || 'https://sendsats.co.za').trim().replace(/\/+$/, '');
   var lnurl = VoucherSDK.redeemLNURL(serverUrl, secret);
-  return base + '/redeem.html?lightning=' + lnurl;
+  var url = base + '/redeem.html?lightning=' + lnurl;
+  if (lang && typeof lang === 'string') {
+    var trimmed = lang.trim();
+    if (trimmed && /^[A-Za-z0-9-]+$/.test(trimmed) && trimmed.length <= 32) {
+      url += '&lang=' + encodeURIComponent(trimmed);
+    }
+  }
+  return url;
+}
+
+function isValidLangCode(s) {
+  if (!s) {
+    return true;
+  }
+  return s.length <= 32 && /^[A-Za-z0-9-]+$/.test(s);
+}
+
+/** Sendsats claim lang from the print toolbar input (overrides batch.claimLang in localStorage). */
+function claimLangFromPrintInput(batch) {
+  var el = document.getElementById('print-claim-lang');
+  if (el) {
+    return el.value.trim();
+  }
+  if (batch && batch.claimLang) {
+    return batch.claimLang;
+  }
+  return '';
+}
+
+function persistBatchLanguageFields(batchId, voucherLangNorm, claimLangTrimmed) {
+  if (claimLangTrimmed && !isValidLangCode(claimLangTrimmed)) {
+    return;
+  }
+  var vStore = voucherLangNorm || '';
+  if (vStore && !isValidLangCode(vStore)) {
+    return;
+  }
+  var state = VoucherSDK.loadState();
+  var b = null;
+  for (var i = 0; i < state.batches.length; i++) {
+    if (state.batches[i].id === batchId) {
+      b = state.batches[i];
+      break;
+    }
+  }
+  if (!b) {
+    return;
+  }
+  if (vStore) {
+    b.voucherLang = vStore;
+  } else {
+    delete b.voucherLang;
+  }
+  if (claimLangTrimmed) {
+    b.claimLang = claimLangTrimmed;
+  } else {
+    delete b.claimLang;
+  }
+  VoucherSDK.saveState(state);
+}
+
+var printClaimLangDebounceTimer = null;
+
+function remakeQR(containerId, text, size) {
+  var el = document.getElementById(containerId);
+  if (!el) {
+    return;
+  }
+  delete el._qrDone;
+  el.innerHTML = '';
+  makeQR(containerId, text, size);
+}
+
+function refreshClaimQrs(batch, serverUrl, frontendUrl) {
+  var sendsatsLang = claimLangFromPrintInput(batch);
+  batch.vouchers.forEach(function(v, i) {
+    var claimUrl = buildClaimUrl(frontendUrl, serverUrl, v.secret, sendsatsLang);
+    remakeQR('claim-qr-' + i, claimUrl, 90);
+    remakeQR('pclaim-qr-' + i, claimUrl, 120);
+  });
+}
+
+function setPrintLangHint(id, text, isError) {
+  var el = document.getElementById(id);
+  if (!el) {
+    return;
+  }
+  el.textContent = text;
+  el.style.color = isError ? 'var(--danger, #c44)' : '';
+}
+
+function bindPrintLangControls(batch, serverUrl, frontendUrl) {
+  var vEl = document.getElementById('print-voucher-lang');
+  var cEl = document.getElementById('print-claim-lang');
+  if (!vEl || !cEl) {
+    return;
+  }
+
+  function flushSendsatsLangToBatch() {
+    var c = cEl.value.trim();
+    if (c && !isValidLangCode(c)) {
+      return;
+    }
+    refreshClaimQrs(batch, serverUrl, frontendUrl);
+    var vRaw = vEl.value.trim();
+    if (vRaw && !isValidLangCode(vRaw)) {
+      return;
+    }
+    var vNorm = vRaw && typeof window.spNormalizeLang === 'function' ? window.spNormalizeLang(vRaw) : vRaw;
+    persistBatchLanguageFields(batch.id, vNorm || '', c);
+  }
+
+  cEl.addEventListener('input', function() {
+    var raw = cEl.value.trim();
+    if (raw && !isValidLangCode(raw)) {
+      setPrintLangHint('print-claim-lang-hint', 'Use letters, numbers, and dashes only (max 32).', true);
+      return;
+    }
+    setPrintLangHint('print-claim-lang-hint', 'Updates claim QR codes; saved with this batch.', false);
+    if (printClaimLangDebounceTimer) {
+      clearTimeout(printClaimLangDebounceTimer);
+    }
+    printClaimLangDebounceTimer = setTimeout(function() {
+      printClaimLangDebounceTimer = null;
+      flushSendsatsLangToBatch();
+    }, 350);
+  });
+
+  cEl.addEventListener('change', function() {
+    if (printClaimLangDebounceTimer) {
+      clearTimeout(printClaimLangDebounceTimer);
+      printClaimLangDebounceTimer = null;
+    }
+    flushSendsatsLangToBatch();
+  });
+
+  vEl.addEventListener('change', function() {
+    var raw = vEl.value.trim();
+    if (!isValidLangCode(raw)) {
+      alert('Voucher language code: at most 32 letters, numbers, or dashes only.');
+      return;
+    }
+    var norm = typeof window.spNormalizeLang === 'function' ? window.spNormalizeLang(raw) : raw;
+    var c = cEl.value.trim();
+    if (c && !isValidLangCode(c)) {
+      alert('Sendsats language code: at most 32 letters, numbers, or dashes only.');
+      return;
+    }
+    if (norm !== raw) {
+      vEl.value = norm;
+    }
+    persistBatchLanguageFields(batch.id, norm, c);
+    var u = new URL(location.href);
+    var cur = typeof window.spNormalizeLang === 'function'
+      ? window.spNormalizeLang(u.searchParams.get('lang') || '')
+      : '';
+    if ((norm || '') === (cur || '')) {
+      return;
+    }
+    if (norm) {
+      u.searchParams.set('lang', norm);
+    } else {
+      u.searchParams.delete('lang');
+    }
+    u.hash = '#' + encodeURIComponent(batchId);
+    window.location.replace(u.href);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Language sidebar (print.html)
+// ---------------------------------------------------------------------------
+function closePrintLangPanel() {
+  var ov = document.getElementById('print-lang-overlay');
+  var pan = document.getElementById('print-lang-panel');
+  if (ov) {
+    ov.classList.remove('open');
+  }
+  if (pan) {
+    pan.classList.remove('open');
+  }
+}
+
+function openPrintLangPanel() {
+  var ov = document.getElementById('print-lang-overlay');
+  var pan = document.getElementById('print-lang-panel');
+  if (ov) {
+    ov.classList.add('open');
+  }
+  if (pan) {
+    pan.classList.add('open');
+  }
+}
+
+function hidePrintLangUi() {
+  var btn = document.getElementById('btn-print-lang');
+  if (btn) {
+    btn.style.display = 'none';
+  }
+  closePrintLangPanel();
+}
+
+function bindPrintLangPanelToggle() {
+  var btn = document.getElementById('btn-print-lang');
+  var closeBtn = document.getElementById('btn-close-print-lang');
+  var ov = document.getElementById('print-lang-overlay');
+  if (btn) {
+    btn.addEventListener('click', openPrintLangPanel);
+  }
+  if (closeBtn) {
+    closeBtn.addEventListener('click', closePrintLangPanel);
+  }
+  if (ov) {
+    ov.addEventListener('click', closePrintLangPanel);
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', function() {
+  bindPrintLangPanelToggle();
+
   function afterL10n() {
     var expiryRefs = document.getElementById('sp-print-expiry-refs');
     if (expiryRefs && typeof window.applyDomI18n === 'function') {
@@ -49,8 +265,23 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('toolbar-meta').textContent  =
       batch.vouchers.length + ' vouchers · expires ' + formatExpiryLabelForL10n(batch.expiryLabel) + ' after funding';
 
+    var params = new URLSearchParams(window.location.search);
+    var urlLang = '';
+    if (typeof window.spNormalizeLang === 'function') {
+      urlLang = window.spNormalizeLang(params.get('lang') || '') || '';
+    }
+    var vInput = document.getElementById('print-voucher-lang');
+    var cInput = document.getElementById('print-claim-lang');
+    if (vInput) {
+      vInput.value = urlLang || batch.voucherLang || '';
+    }
+    if (cInput) {
+      cInput.value = batch.claimLang || '';
+    }
+
     renderAll(batch, serverUrl, frontendUrl);
     syncCardThemeButtons();
+    bindPrintLangControls(batch, serverUrl, frontendUrl);
   }
 
   if (typeof window.spInitL10n !== 'function') {
@@ -101,7 +332,7 @@ function renderAll(batch, serverUrl, frontendUrl) {
 
   batch.vouchers.forEach(function(v, i) {
     var fundLnurl = VoucherSDK.fundLNURL(serverUrl, v.fundKey);
-    var claimUrl  = buildClaimUrl(frontendUrl, serverUrl, v.secret);
+    var claimUrl  = buildClaimUrl(frontendUrl, serverUrl, v.secret, claimLangFromPrintInput(batch));
     var card = buildScreenCard(batch, v, i + 1, fundLnurl, claimUrl);
     grid.appendChild(card);
     // Slight stagger so the DOM settles before QR generation
@@ -229,7 +460,7 @@ function buildPrintContent(batch, serverUrl, frontendUrl) {
     slice.forEach(function(v, localIdx) {
       var globalIdx = p * perPage + localIdx;
       var fundLnurl = VoucherSDK.fundLNURL(serverUrl, v.fundKey);
-      var claimUrl  = buildClaimUrl(frontendUrl, serverUrl, v.secret);
+      var claimUrl  = buildClaimUrl(frontendUrl, serverUrl, v.secret, claimLangFromPrintInput(batch));
 
       var tplPrint = document.getElementById('tpl-voucher-card-print');
       var card = tplPrint
@@ -356,6 +587,7 @@ function copyText(text, btn) {
 }
 
 function showError(msg) {
+  hidePrintLangUi();
   document.getElementById('preview-area').innerHTML =
     '<div class="alert alert-error" style="margin:2rem auto;max-width:500px;">' + msg + '</div>';
 }

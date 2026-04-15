@@ -197,6 +197,36 @@
           </div>
         </div>
 
+        <div class="section-gap">
+          <div class="create-section-title">
+            Voucher language code
+            <span class="tooltip-wrap" style="margin-left:0.35rem">
+              <span class="tooltip-icon">?</span>
+              <span class="tooltip-text">Locale for headings and labels on the printable voucher page (this app’s print view).</span>
+            </span>
+          </div>
+          <input class="form-input" type="text" id="create-voucher-lang" maxlength="32"
+            placeholder="e.g. af, en-UK — letters, numbers, dashes only"
+            title="Up to 32 characters: letters, numbers, and dashes"
+            pattern="[A-Za-z0-9-]*"
+            autocomplete="off">
+        </div>
+
+        <div class="section-gap">
+          <div class="create-section-title">
+            Sendsats language code
+            <span class="tooltip-wrap" style="margin-left:0.35rem">
+              <span class="tooltip-icon">?</span>
+              <span class="tooltip-text">Sent as the lang query parameter on each claim URL inside the redeem QR, so Sendsats can open in that locale.</span>
+            </span>
+          </div>
+          <input class="form-input" type="text" id="create-claim-lang" maxlength="32"
+            placeholder="e.g. af, en-UK — letters, numbers, dashes only"
+            title="Up to 32 characters: letters, numbers, and dashes"
+            pattern="[A-Za-z0-9-]*"
+            autocomplete="off">
+        </div>
+
         <div id="create-error" class="alert alert-error" style="display:none;margin-bottom:1rem;"></div>
 
         <button class="btn btn-primary btn-lg" id="btn-create">

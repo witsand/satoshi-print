@@ -215,6 +215,45 @@
       font-size: 0.85rem;
       color: var(--text-dim);
     }
+
+    /* Language sidebar (same pattern as Settings on index.html) */
+    #print-lang-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(360px, 100vw);
+      background: var(--bg-card);
+      border-left: 1px solid var(--border);
+      padding: 1.5rem;
+      z-index: 200;
+      transform: translateX(100%);
+      transition: transform 0.25s ease;
+      overflow-y: auto;
+    }
+
+    #print-lang-panel.open {
+      transform: translateX(0);
+    }
+
+    #print-lang-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 199;
+    }
+
+    #print-lang-overlay.open {
+      display: block;
+    }
+
+    .print-lang-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.5rem;
+    }
   </style>
 </head>
 <body>
@@ -233,6 +272,7 @@
       <button class="pill selected" id="btn-card-dark" onclick="setCardTheme('dark')">🌑 Dark</button>
       <button class="pill" id="btn-card-light" onclick="setCardTheme('light')">☀️ Light</button>
     </div>
+    <button class="btn-icon" type="button" id="btn-print-lang" title="Language codes">🌐</button>
     <button class="btn btn-primary" onclick="window.print()">🖨 Print</button>
   </div>
 </div>
@@ -304,6 +344,33 @@
 
 <!-- Print-only content is injected here by JS -->
 <div id="print-content" style="position:absolute;left:-9999px;top:0;width:210mm;"></div>
+
+<!-- Language codes (slide-in, same pattern as Settings on index.html) -->
+<div id="print-lang-overlay" class="no-print"></div>
+<div id="print-lang-panel" class="no-print">
+  <div class="print-lang-panel-header">
+    <h2>Languages</h2>
+    <button type="button" class="btn-icon" id="btn-close-print-lang" title="Close">✕</button>
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="print-voucher-lang">Voucher language code</label>
+    <input class="form-input" type="text" id="print-voucher-lang" maxlength="32"
+      placeholder="e.g. af, en-UK — letters, numbers, dashes"
+      title="Up to 32 characters: letters, numbers, and dashes"
+      pattern="[A-Za-z0-9-]*"
+      autocomplete="off">
+    <div class="form-hint" id="print-voucher-lang-hint">Reloads this page when changed, to match labels.</div>
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="print-claim-lang">Sendsats language code</label>
+    <input class="form-input" type="text" id="print-claim-lang" maxlength="32"
+      placeholder="e.g. af, en-UK — letters, numbers, dashes"
+      title="Up to 32 characters: letters, numbers, and dashes"
+      pattern="[A-Za-z0-9-]*"
+      autocomplete="off">
+    <div class="form-hint" id="print-claim-lang-hint">Updates claim QR codes; saved with this batch.</div>
+  </div>
+</div>
 
 <script src="js/i18n-runtime.js?v=20"></script>
 <script src="voucher-sdk.js?v=20"></script>

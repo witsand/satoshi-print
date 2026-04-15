@@ -304,6 +304,12 @@ function saveBatch(batchMeta, secrets, pubKeys, apiVouchers) {
       };
     }),
   };
+  if (batchMeta.claimLang) {
+    batch.claimLang = batchMeta.claimLang;
+  }
+  if (batchMeta.voucherLang) {
+    batch.voucherLang = batchMeta.voucherLang;
+  }
   state.batches.unshift(batch);
   saveState(state);
   return batch;

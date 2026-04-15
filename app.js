@@ -94,11 +94,39 @@ function showSetupError(msg) {
 // ---------------------------------------------------------------------------
 // Create vouchers
 // ---------------------------------------------------------------------------
+function isValidLangCode(s) {
+  if (!s) {
+    return true;
+  }
+  return s.length <= 32 && /^[A-Za-z0-9-]+$/.test(s);
+}
+
+function printPageUrl(batchId, voucherLang) {
+  var hash = '#' + encodeURIComponent(batchId);
+  if (voucherLang && isValidLangCode(voucherLang)) {
+    return 'print.html?lang=' + encodeURIComponent(voucherLang) + hash;
+  }
+  return 'print.html' + hash;
+}
+
 function handleCreate() {
   var btn   = document.getElementById('btn-create');
   var errEl = document.getElementById('create-error');
   var name  = document.getElementById('create-name').value.trim()
               || ('Batch ' + new Date().toLocaleDateString());
+  var claimLang = document.getElementById('create-claim-lang').value.trim();
+  var voucherLang = document.getElementById('create-voucher-lang').value.trim();
+
+  if (!isValidLangCode(claimLang)) {
+    errEl.textContent = 'Sendsats language code: at most 32 letters, numbers, or dashes only.';
+    errEl.style.display = 'flex';
+    return;
+  }
+  if (!isValidLangCode(voucherLang)) {
+    errEl.textContent = 'Voucher language code: at most 32 letters, numbers, or dashes only.';
+    errEl.style.display = 'flex';
+    return;
+  }
 
   errEl.style.display = 'none';
   btn.disabled = true;
@@ -110,13 +138,19 @@ function handleCreate() {
     refundAfterSeconds: selectedExpiry.seconds,
   }).then(function(result) {
     var batch = VoucherSDK.saveBatch(
-      { name: name, expiryLabel: selectedExpiry.label, refundAfterSeconds: selectedExpiry.seconds },
+      {
+        name: name,
+        expiryLabel: selectedExpiry.label,
+        refundAfterSeconds: selectedExpiry.seconds,
+        claimLang: claimLang,
+        voucherLang: voucherLang,
+      },
       result.secrets,
       result.pubKeys,
       result.apiVouchers
     );
     state = VoucherSDK.loadState();
-    window.open('print.html#' + encodeURIComponent(batch.id), '_blank');
+    window.open(printPageUrl(batch.id, batch.voucherLang), '_blank');
   }).catch(function(e) {
     errEl.textContent = e.message;
     errEl.style.display = 'flex';
@@ -182,7 +216,10 @@ function calcStats(vouchers) {
 // Batch actions (global so inline onclick can reach them)
 // ---------------------------------------------------------------------------
 function reprinting(batchId) {
-  window.open('print.html#' + encodeURIComponent(batchId), '_blank');
+  state = VoucherSDK.loadState();
+  var batch = state.batches.find(function(b) { return b.id === batchId; });
+  var lang = batch && batch.voucherLang ? batch.voucherLang : '';
+  window.open(printPageUrl(batchId, lang), '_blank');
 }
 
 function refreshStatus(batchId) {
