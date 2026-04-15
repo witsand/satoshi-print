@@ -94,11 +94,47 @@ function showSetupError(msg) {
 // ---------------------------------------------------------------------------
 // Create vouchers
 // ---------------------------------------------------------------------------
+function isValidLangCode(s) {
+  if (!s) {
+    return true;
+  }
+  return s.length <= 32 && /^[A-Za-z0-9-]+$/.test(s);
+}
+
+function printPageUrl(batchId, voucherLang) {
+  var hash = '#' + encodeURIComponent(batchId);
+  if (voucherLang && isValidLangCode(voucherLang)) {
+    return 'print.html?lang=' + encodeURIComponent(voucherLang) + hash;
+  }
+  return 'print.html' + hash;
+}
+
+/** Default batch label when the name field is empty: Batch yyyy/mm/dd (SA-style date). */
+function defaultBatchNameFromDate(d) {
+  var y = d.getFullYear();
+  var m = String(d.getMonth() + 1).padStart(2, '0');
+  var day = String(d.getDate()).padStart(2, '0');
+  return 'Batch ' + y + '/' + m + '/' + day;
+}
+
 function handleCreate() {
   var btn   = document.getElementById('btn-create');
   var errEl = document.getElementById('create-error');
   var name  = document.getElementById('create-name').value.trim()
-              || ('Batch ' + new Date().toLocaleDateString());
+              || defaultBatchNameFromDate(new Date());
+  var claimLang = document.getElementById('create-claim-lang').value.trim();
+  var voucherLang = document.getElementById('create-voucher-lang').value.trim();
+
+  if (!isValidLangCode(claimLang)) {
+    errEl.textContent = 'Sendsats language code: at most 32 letters, numbers, or dashes only.';
+    errEl.style.display = 'flex';
+    return;
+  }
+  if (!isValidLangCode(voucherLang)) {
+    errEl.textContent = 'Voucher language code: at most 32 letters, numbers, or dashes only.';
+    errEl.style.display = 'flex';
+    return;
+  }
 
   errEl.style.display = 'none';
   btn.disabled = true;
@@ -110,13 +146,19 @@ function handleCreate() {
     refundAfterSeconds: selectedExpiry.seconds,
   }).then(function(result) {
     var batch = VoucherSDK.saveBatch(
-      { name: name, expiryLabel: selectedExpiry.label, refundAfterSeconds: selectedExpiry.seconds },
+      {
+        name: name,
+        expiryLabel: selectedExpiry.label,
+        refundAfterSeconds: selectedExpiry.seconds,
+        claimLang: claimLang,
+        voucherLang: voucherLang,
+      },
       result.secrets,
       result.pubKeys,
       result.apiVouchers
     );
     state = VoucherSDK.loadState();
-    window.open('print.html#' + encodeURIComponent(batch.id), '_blank');
+    window.open(printPageUrl(batch.id, batch.voucherLang), '_blank');
   }).catch(function(e) {
     errEl.textContent = e.message;
     errEl.style.display = 'flex';
@@ -182,7 +224,10 @@ function calcStats(vouchers) {
 // Batch actions (global so inline onclick can reach them)
 // ---------------------------------------------------------------------------
 function reprinting(batchId) {
-  window.open('print.html#' + encodeURIComponent(batchId), '_blank');
+  state = VoucherSDK.loadState();
+  var batch = state.batches.find(function(b) { return b.id === batchId; });
+  var lang = batch && batch.voucherLang ? batch.voucherLang : '';
+  window.open(printPageUrl(batchId, lang), '_blank');
 }
 
 function refreshStatus(batchId) {
@@ -212,8 +257,10 @@ function confirmDelete(batchId) {
 // ---------------------------------------------------------------------------
 function openSettings() {
   state = VoucherSDK.loadState();
-  document.getElementById('s-server-url').value  = state.serverUrl;
   document.getElementById('s-refund-code').value = state.refundCode;
+  document.getElementById('s-server-url').value  = state.serverUrl;
+  document.getElementById('s-frontend-url').value =
+    state.frontendUrl || 'https://sendsats.co.za';
   document.getElementById('settings-panel').classList.add('open');
   document.getElementById('settings-overlay').classList.add('open');
   document.getElementById('settings-saved').style.display = 'none';
@@ -227,9 +274,14 @@ function closeSettings() {
 function saveSettings() {
   var url  = document.getElementById('s-server-url').value.trim();
   var code = document.getElementById('s-refund-code').value.trim();
+  var fe   = document.getElementById('s-frontend-url').value.trim();
   if (!url || !code) return;
-  state.serverUrl  = url;
+  if (!fe) {
+    fe = 'https://sendsats.co.za';
+  }
+  state.serverUrl = url;
   state.refundCode = code;
+  state.frontendUrl = fe;
   VoucherSDK.saveState(state);
   var saved = document.getElementById('settings-saved');
   saved.style.display = 'flex';

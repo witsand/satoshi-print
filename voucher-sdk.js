@@ -236,6 +236,17 @@ function loadState() {
     var state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || _defaultState();
     // Migrate batches that were saved before batch_id was available
     var dirty = false;
+    if (state.voucherFrontendUrl !== undefined) {
+      if (!state.frontendUrl) {
+        state.frontendUrl = state.voucherFrontendUrl;
+      }
+      delete state.voucherFrontendUrl;
+      dirty = true;
+    }
+    if (!state.frontendUrl) {
+      state.frontendUrl = 'https://sendsats.co.za';
+      dirty = true;
+    }
     state.batches.forEach(function(batch) {
       if (!batch.id) {
         batch.id = 'batch-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
@@ -254,7 +265,13 @@ function saveState(state) {
 }
 
 function _defaultState() {
-  return { serverUrl: 'https://satbase.co.za', refundCode: '', termsAccepted: false, batches: [] };
+  return {
+    serverUrl: 'https://satbase.co.za',
+    frontendUrl: 'https://sendsats.co.za',
+    refundCode: '',
+    termsAccepted: false,
+    batches: [],
+  };
 }
 
 /**
@@ -287,6 +304,12 @@ function saveBatch(batchMeta, secrets, pubKeys, apiVouchers) {
       };
     }),
   };
+  if (batchMeta.claimLang) {
+    batch.claimLang = batchMeta.claimLang;
+  }
+  if (batchMeta.voucherLang) {
+    batch.voucherLang = batchMeta.voucherLang;
+  }
   state.batches.unshift(batch);
   saveState(state);
   return batch;
@@ -322,6 +345,50 @@ function deleteBatch(batchId) {
   saveState(state);
 }
 
+/**
+ * Copy of manual print-string overrides for a voucher language code (normalized).
+ * Shape: batch.l10nPrintOverrides[langNormOrEmpty][i18nKey] = string.
+ */
+function getPrintL10nOverrides(batch, langNorm) {
+  var key = langNorm || '';
+  if (!batch || !batch.l10nPrintOverrides || !batch.l10nPrintOverrides[key]) {
+    return {};
+  }
+  return Object.assign({}, batch.l10nPrintOverrides[key]);
+}
+
+/**
+ * Set or clear one override; pass null or '' to remove and drop empty buckets.
+ */
+function updatePrintL10nOverride(batchId, langNorm, i18nKey, newTextOrNull) {
+  var state = loadState();
+  var batch = state.batches.find(function(b) { return b.id === batchId; });
+  if (!batch) {
+    return null;
+  }
+  var key = langNorm || '';
+  if (!batch.l10nPrintOverrides) {
+    batch.l10nPrintOverrides = {};
+  }
+  if (!batch.l10nPrintOverrides[key]) {
+    batch.l10nPrintOverrides[key] = {};
+  }
+  var bucket = batch.l10nPrintOverrides[key];
+  if (newTextOrNull == null || newTextOrNull === '') {
+    delete bucket[i18nKey];
+    if (Object.keys(bucket).length === 0) {
+      delete batch.l10nPrintOverrides[key];
+    }
+    if (Object.keys(batch.l10nPrintOverrides).length === 0) {
+      delete batch.l10nPrintOverrides;
+    }
+  } else {
+    bucket[i18nKey] = String(newTextOrNull);
+  }
+  saveState(state);
+  return batch;
+}
+
 // ---------------------------------------------------------------------------
 // Expose as global (works from file:// and any plain <script> tag)
 // ---------------------------------------------------------------------------
@@ -331,4 +398,5 @@ window.VoucherSDK = {
   fundLNURL, redeemLNURL,
   getConfig, createVouchers, getStatus,
   loadState, saveState, saveBatch, updateBatchStatus, deleteBatch,
+  getPrintL10nOverrides, updatePrintL10nOverride,
 };

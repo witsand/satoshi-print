@@ -1,0 +1,35 @@
+{
+  "print.voucher.topUpLabel": {
+    "text": "Top up code"
+  },
+  "print.voucher.titleMain": {
+    "text": "BITCOIN VOUCHER"
+  },
+  "print.voucher.expiryLine": {
+    "text": "Valid {expiry} from funding"
+  },
+  "print.voucher.cta": {
+    "text": "Scan to claim your sats →"
+  },
+  "print.voucher.claimQrTitle": {
+    "text": "VOUCHER"
+  },
+  "print.voucher.expiryUnit.day": {
+    "text": "day"
+  },
+  "print.voucher.expiryUnit.days": {
+    "text": "days"
+  },
+  "print.voucher.expiryUnit.week": {
+    "text": "week"
+  },
+  "print.voucher.expiryUnit.weeks": {
+    "text": "weeks"
+  },
+  "print.voucher.expiryUnit.month": {
+    "text": "month"
+  },
+  "print.voucher.expiryUnit.months": {
+    "text": "months"
+  }
+}

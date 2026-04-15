@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Print Vouchers — Satoshi Print</title>
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=24">
   <!-- QR code library -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
@@ -142,6 +142,9 @@
       font-size: 0.65rem;
       text-transform: uppercase;
       letter-spacing: 0.06em;
+    }
+
+    .vc-qr-label-screen.sp-l10n-dot-host > .vc-qr-label-screen-text {
       opacity: 0.55;
     }
 
@@ -177,7 +180,13 @@
       margin: 2px 0;
     }
 
-    .vc-expiry-screen { font-size: 0.7rem; opacity: 0.6; }
+    .vc-expiry-screen {
+      font-size: 0.7rem;
+    }
+
+    .vc-expiry-screen.sp-l10n-dot-host > .vc-expiry-screen-text {
+      opacity: 0.6;
+    }
 
     .vc-cta-screen {
       font-size: 0.75rem;
@@ -215,6 +224,144 @@
       font-size: 0.85rem;
       color: var(--text-dim);
     }
+
+    /* Language sidebar (same pattern as Settings on index.html) */
+    #print-lang-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(360px, 100vw);
+      background: var(--bg-card);
+      border-left: 1px solid var(--border);
+      padding: 1.5rem;
+      z-index: 200;
+      transform: translateX(100%);
+      transition: transform 0.25s ease;
+      overflow-y: auto;
+    }
+
+    #print-lang-panel.open {
+      transform: translateX(0);
+    }
+
+    #print-lang-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 199;
+    }
+
+    #print-lang-overlay.open {
+      display: block;
+    }
+
+    .print-lang-panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.5rem;
+    }
+
+    /* Live translation: edit dots (first preview card only) + dialog */
+    .sp-l10n-dot-host {
+      position: relative;
+    }
+
+    .sp-i18n-with-dot { position: relative; }
+
+    .sp-l10n-edit-dot {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      width: 16px;
+      height: 16px;
+      min-width: 16px;
+      padding: 0;
+      margin: 0;
+      border-radius: 50%;
+      border: 2px solid var(--bg-card);
+      cursor: pointer;
+      z-index: 6;
+      opacity: 0.92;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.35);
+      font-size: 0;
+      line-height: 0;
+    }
+
+    .sp-l10n-edit-dot--default {
+      background: #7ec8e3;
+    }
+
+    .sp-l10n-edit-dot--overridden {
+      background: #e6c82e;
+    }
+
+    .sp-l10n-edit-dot:hover { opacity: 1; transform: scale(1.06); }
+
+    #btn-download-l10n-overrides:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    #sp-l10n-edit-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: rgba(0,0,0,0.55);
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+
+    #sp-l10n-edit-dialog {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      max-width: 420px;
+      width: 100%;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+    }
+
+    #sp-l10n-edit-dialog h3 { margin: 0 0 0.75rem; font-size: 1.05rem; }
+
+    #sp-l10n-edit-key {
+      font-family: monospace;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+      word-break: break-all;
+    }
+
+    #sp-l10n-edit-text {
+      width: 100%;
+      min-height: 5rem;
+      margin: 0.5rem 0 0.75rem;
+      padding: 0.6rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.9rem;
+      resize: vertical;
+      box-sizing: border-box;
+    }
+
+    #sp-l10n-edit-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin: 0 0 1rem;
+    }
+
+    .sp-l10n-edit-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      justify-content: flex-end;
+    }
   </style>
 </head>
 <body>
@@ -233,6 +380,7 @@
       <button class="pill selected" id="btn-card-dark" onclick="setCardTheme('dark')">🌑 Dark</button>
       <button class="pill" id="btn-card-light" onclick="setCardTheme('light')">☀️ Light</button>
     </div>
+    <button class="btn-icon" type="button" id="btn-print-lang" title="Language codes">🌐</button>
     <button class="btn btn-primary" onclick="window.print()">🖨 Print</button>
   </div>
 </div>
@@ -244,10 +392,124 @@
   </div>
 </div>
 
+<!-- Print template first so extract-html-l10n records one default per shared data-i18n id -->
+<template id="tpl-voucher-card-print">
+  <div class="voucher-card-print" data-print-card="true">
+    <div class="vc-qr-zone">
+      <div class="qr-wrap" data-sp-qr="fund"></div>
+      <div class="vc-qr-label sp-l10n-dot-host">
+        <span class="vc-qr-label-text" data-i18n="print.voucher.topUpLabel">Top up code</span>
+      </div>
+    </div>
+    <div class="vc-separator"></div>
+    <div class="vc-center">
+      <span class="vc-bolt">⚡</span>
+      <div class="vc-title" data-i18n="print.voucher.titleMain">BITCOIN VOUCHER</div>
+      <div class="vc-batch-name"></div>
+      <div class="vc-divider"></div>
+      <div class="vc-expiry sp-l10n-dot-host">
+        <span class="vc-expiry-text" data-i18n="print.voucher.expiryLine">Valid {expiry} from funding</span>
+      </div>
+      <div class="vc-cta" data-i18n="print.voucher.cta">Scan to claim your sats →</div>
+    </div>
+    <div class="vc-separator"></div>
+    <div class="vc-qr-zone">
+      <div class="qr-wrap" data-sp-qr="claim"></div>
+      <div class="vc-title" data-i18n="print.voucher.claimQrTitle">VOUCHER</div>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-voucher-card-screen">
+  <div class="voucher-card-screen" data-card-el="true">
+    <span class="voucher-num"></span>
+    <div class="vc-qr-zone-screen">
+      <div class="qr-wrap" data-sp-qr="fund"></div>
+      <div class="vc-qr-label-screen sp-l10n-dot-host">
+        <span class="vc-qr-label-screen-text" data-i18n="print.voucher.topUpLabel">Top up code</span>
+      </div>
+    </div>
+    <div class="vc-sep-screen"></div>
+    <div class="vc-center-screen">
+      <span class="vc-bolt-screen">⚡</span>
+      <div class="vc-title-screen" data-i18n="print.voucher.titleMain">BITCOIN VOUCHER</div>
+      <div class="vc-batch-name-screen"></div>
+      <div class="vc-divider-screen"></div>
+      <div class="vc-expiry-screen sp-l10n-dot-host">
+        <span class="vc-expiry-screen-text" data-i18n="print.voucher.expiryLine">Valid {expiry} from funding</span>
+      </div>
+      <div class="vc-cta-screen" data-i18n="print.voucher.cta">Scan to claim your sats →</div>
+    </div>
+    <div class="vc-sep-screen"></div>
+    <div class="vc-qr-zone-screen">
+      <div class="qr-wrap" data-sp-qr="claim"></div>
+      <div class="vc-title-screen" data-i18n="print.voucher.claimQrTitle">VOUCHER</div>
+    </div>
+  </div>
+</template>
+
+<!-- English defaults + data-i18n for expiry duration units ("<n> <unit>"); patched before cards render -->
+<div id="sp-print-expiry-refs" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+  <span data-sp-expiry-unit="day" data-i18n="print.voucher.expiryUnit.day">day</span>
+  <span data-sp-expiry-unit="days" data-i18n="print.voucher.expiryUnit.days">days</span>
+  <span data-sp-expiry-unit="week" data-i18n="print.voucher.expiryUnit.week">week</span>
+  <span data-sp-expiry-unit="weeks" data-i18n="print.voucher.expiryUnit.weeks">weeks</span>
+  <span data-sp-expiry-unit="month" data-i18n="print.voucher.expiryUnit.month">month</span>
+  <span data-sp-expiry-unit="months" data-i18n="print.voucher.expiryUnit.months">months</span>
+</div>
+
 <!-- Print-only content is injected here by JS -->
 <div id="print-content" style="position:absolute;left:-9999px;top:0;width:210mm;"></div>
 
-<script src="voucher-sdk.js?v=18"></script>
-<script src="print.js?v=18"></script>
+<!-- Language codes (slide-in, same pattern as Settings on index.html) -->
+<div id="print-lang-overlay" class="no-print"></div>
+<div id="print-lang-panel" class="no-print">
+  <div class="print-lang-panel-header">
+    <h2>Languages</h2>
+    <button type="button" class="btn-icon" id="btn-close-print-lang" title="Close">✕</button>
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="print-voucher-lang">Voucher language code</label>
+    <input class="form-input" type="text" id="print-voucher-lang" maxlength="32"
+      placeholder="e.g. af, en-UK — letters, numbers, dashes"
+      title="Up to 32 characters: letters, numbers, and dashes"
+      pattern="[A-Za-z0-9-]*"
+      autocomplete="off">
+    <div class="form-hint" id="print-voucher-lang-hint">Reloads this page when changed, to match labels.</div>
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="print-claim-lang">Sendsats language code</label>
+    <input class="form-input" type="text" id="print-claim-lang" maxlength="32"
+      placeholder="e.g. af, en-UK — letters, numbers, dashes"
+      title="Up to 32 characters: letters, numbers, and dashes"
+      pattern="[A-Za-z0-9-]*"
+      autocomplete="off">
+    <div class="form-hint" id="print-claim-lang-hint">Updates claim QR codes; saved with this batch.</div>
+  </div>
+  <div class="form-group sp-download-l10n-wrap" style="margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--border);"
+    title="Download a JSON file of the voucher label strings you changed for this batch (for the current voucher language). Use it as a backup or to merge entries into a language pack under l10n/print/. The button is enabled only after you edit at least one label (yellow dot on the first preview card).">
+    <button type="button" class="btn btn-secondary" style="width:100%;" id="btn-download-l10n-overrides" disabled
+      title="Download a JSON file of the voucher label strings you changed for this batch (for the current voucher language). Use it as a backup or to merge entries into a language pack under l10n/print/. The button is enabled only after you edit at least one label (yellow dot on the first preview card)."
+      onclick="downloadSpPrintL10nOverrides()">Download strings</button>
+  </div>
+</div>
+
+<div id="sp-l10n-edit-overlay" class="no-print" aria-hidden="true">
+  <div id="sp-l10n-edit-dialog" role="dialog" aria-modal="true" aria-labelledby="sp-l10n-edit-title">
+    <h3 id="sp-l10n-edit-title">Override translation</h3>
+    <div id="sp-l10n-edit-key"></div>
+    <textarea id="sp-l10n-edit-text" spellcheck="true"></textarea>
+    <p id="sp-l10n-edit-hint" style="display:none;">Use the placeholder <code>{expiry}</code> so the duration (e.g. 1 week) is inserted when printed.</p>
+    <div class="sp-l10n-edit-actions">
+      <button type="button" class="btn btn-ghost btn-sm" id="sp-l10n-edit-reset">Reset to pack</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="sp-l10n-edit-cancel">Cancel</button>
+      <button type="button" class="btn btn-primary btn-sm" id="sp-l10n-edit-save">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/i18n-runtime.js?v=21"></script>
+<script src="voucher-sdk.js?v=21"></script>
+<script src="print.js?v=24"></script>
 </body>
 </html>

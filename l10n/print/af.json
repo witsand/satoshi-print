@@ -1,0 +1,35 @@
+{
+  "print.voucher.topUpLabel": {
+    "text": "Befondsingskode"
+  },
+  "print.voucher.titleMain": {
+    "text": "BITCOIN-KOEPON"
+  },
+  "print.voucher.expiryLine": {
+    "text": "Geldig vir {expiry} vanaf befondsing"
+  },
+  "print.voucher.cta": {
+    "text": "Skandeer om jou sats te eis →"
+  },
+  "print.voucher.claimQrTitle": {
+    "text": "KOEPON"
+  },
+  "print.voucher.expiryUnit.day": {
+    "text": "dag"
+  },
+  "print.voucher.expiryUnit.days": {
+    "text": "dae"
+  },
+  "print.voucher.expiryUnit.week": {
+    "text": "week"
+  },
+  "print.voucher.expiryUnit.weeks": {
+    "text": "weke"
+  },
+  "print.voucher.expiryUnit.month": {
+    "text": "maand"
+  },
+  "print.voucher.expiryUnit.months": {
+    "text": "maande"
+  }
+}
