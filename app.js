@@ -212,8 +212,10 @@ function confirmDelete(batchId) {
 // ---------------------------------------------------------------------------
 function openSettings() {
   state = VoucherSDK.loadState();
-  document.getElementById('s-server-url').value  = state.serverUrl;
   document.getElementById('s-refund-code').value = state.refundCode;
+  document.getElementById('s-server-url').value  = state.serverUrl;
+  document.getElementById('s-frontend-url').value =
+    state.frontendUrl || 'https://sendsats.co.za';
   document.getElementById('settings-panel').classList.add('open');
   document.getElementById('settings-overlay').classList.add('open');
   document.getElementById('settings-saved').style.display = 'none';
@@ -227,9 +229,14 @@ function closeSettings() {
 function saveSettings() {
   var url  = document.getElementById('s-server-url').value.trim();
   var code = document.getElementById('s-refund-code').value.trim();
+  var fe   = document.getElementById('s-frontend-url').value.trim();
   if (!url || !code) return;
-  state.serverUrl  = url;
+  if (!fe) {
+    fe = 'https://sendsats.co.za';
+  }
+  state.serverUrl = url;
   state.refundCode = code;
+  state.frontendUrl = fe;
   VoucherSDK.saveState(state);
   var saved = document.getElementById('settings-saved');
   saved.style.display = 'flex';

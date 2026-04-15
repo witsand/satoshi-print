@@ -236,6 +236,17 @@ function loadState() {
     var state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || _defaultState();
     // Migrate batches that were saved before batch_id was available
     var dirty = false;
+    if (state.voucherFrontendUrl !== undefined) {
+      if (!state.frontendUrl) {
+        state.frontendUrl = state.voucherFrontendUrl;
+      }
+      delete state.voucherFrontendUrl;
+      dirty = true;
+    }
+    if (!state.frontendUrl) {
+      state.frontendUrl = 'https://sendsats.co.za';
+      dirty = true;
+    }
     state.batches.forEach(function(batch) {
       if (!batch.id) {
         batch.id = 'batch-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
@@ -254,7 +265,13 @@ function saveState(state) {
 }
 
 function _defaultState() {
-  return { serverUrl: 'https://satbase.co.za', refundCode: '', termsAccepted: false, batches: [] };
+  return {
+    serverUrl: 'https://satbase.co.za',
+    frontendUrl: 'https://sendsats.co.za',
+    refundCode: '',
+    termsAccepted: false,
+    batches: [],
+  };
 }
 
 /**

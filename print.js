@@ -8,14 +8,10 @@ var cardTheme = localStorage.getItem('spCardTheme') || 'dark';
 var appTheme = localStorage.getItem('spTheme') || 'dark';
 document.documentElement.setAttribute('data-theme', appTheme);
 
-function getAppBaseUrl() {
-  // Works for both file:// and http(s)://
-  return location.href.replace(/\/[^/]*(\?.*)?$/, '');
-}
-
-function buildClaimUrl(appBase, serverUrl, secret) {
+function buildClaimUrl(frontendUrl, serverUrl, secret) {
+  var base = (frontendUrl || 'https://sendsats.co.za').trim().replace(/\/+$/, '');
   var lnurl = VoucherSDK.redeemLNURL(serverUrl, secret);
-  return 'https://sendsats.co.za/redeem.html?lightning=' + lnurl;
+  return base + '/redeem.html?lightning=' + lnurl;
 }
 
 // ---------------------------------------------------------------------------
@@ -47,13 +43,13 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     var serverUrl = state.serverUrl;
-    var appBase   = getAppBaseUrl();
+    var frontendUrl = state.frontendUrl;
 
     document.getElementById('toolbar-title').textContent = batch.name;
     document.getElementById('toolbar-meta').textContent  =
       batch.vouchers.length + ' vouchers · expires ' + formatExpiryLabelForL10n(batch.expiryLabel) + ' after funding';
 
-    renderAll(batch, serverUrl, appBase);
+    renderAll(batch, serverUrl, frontendUrl);
     syncCardThemeButtons();
   }
 
@@ -75,7 +71,7 @@ document.addEventListener('DOMContentLoaded', function() {
 // ---------------------------------------------------------------------------
 // Render everything
 // ---------------------------------------------------------------------------
-function renderAll(batch, serverUrl, appBase) {
+function renderAll(batch, serverUrl, frontendUrl) {
   var preview = document.getElementById('preview-area');
   var loading = document.getElementById('loading');
   if (loading) loading.remove();
@@ -105,7 +101,7 @@ function renderAll(batch, serverUrl, appBase) {
 
   batch.vouchers.forEach(function(v, i) {
     var fundLnurl = VoucherSDK.fundLNURL(serverUrl, v.fundKey);
-    var claimUrl  = buildClaimUrl(appBase, serverUrl, v.secret);
+    var claimUrl  = buildClaimUrl(frontendUrl, serverUrl, v.secret);
     var card = buildScreenCard(batch, v, i + 1, fundLnurl, claimUrl);
     grid.appendChild(card);
     // Slight stagger so the DOM settles before QR generation
@@ -118,7 +114,7 @@ function renderAll(batch, serverUrl, appBase) {
   });
 
   // Print-only content
-  buildPrintContent(batch, serverUrl, appBase);
+  buildPrintContent(batch, serverUrl, frontendUrl);
 
   // Before printing: copy the screen batch fund QR (known-good) into the print section
   // using toDataURL so the canvas pixel data is preserved in an <img>
@@ -212,7 +208,7 @@ function buildScreenCard(batch, v, num, fundLnurl, claimUrl) {
 // ---------------------------------------------------------------------------
 // Print content (injected into #print-content, shown only when printing)
 // ---------------------------------------------------------------------------
-function buildPrintContent(batch, serverUrl, appBase) {
+function buildPrintContent(batch, serverUrl, frontendUrl) {
   var container = document.getElementById('print-content');
 
   var perPage = 4;
@@ -233,7 +229,7 @@ function buildPrintContent(batch, serverUrl, appBase) {
     slice.forEach(function(v, localIdx) {
       var globalIdx = p * perPage + localIdx;
       var fundLnurl = VoucherSDK.fundLNURL(serverUrl, v.fundKey);
-      var claimUrl  = buildClaimUrl(appBase, serverUrl, v.secret);
+      var claimUrl  = buildClaimUrl(frontendUrl, serverUrl, v.secret);
 
       var tplPrint = document.getElementById('tpl-voucher-card-print');
       var card = tplPrint
