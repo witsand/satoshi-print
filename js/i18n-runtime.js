@@ -32,6 +32,8 @@
     return location.href.replace(/\/[^/]*(\?.*)?$/, '');
   }
 
+  window.spGetAppBaseUrl = getAppBaseUrl;
+
   function applySubs(str, subs) {
     if (!subs || typeof subs !== 'object') {
       return str;
@@ -139,4 +141,5 @@
   window.applyDomI18n = applyDomI18n;
   window.spInitL10n = spInitL10n;
   window.spNormalizeLang = spNormalizeLang;
+  window.spMakeT = makeT;
 })();

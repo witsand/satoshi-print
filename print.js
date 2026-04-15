@@ -229,47 +229,434 @@ function bindPrintLangPanelToggle() {
 }
 
 // ---------------------------------------------------------------------------
+// Print l10n: English pack + lang JSON + per-batch overrides (live edit)
+// ---------------------------------------------------------------------------
+function fetchPrintEnDict() {
+  var base = typeof window.spGetAppBaseUrl === 'function'
+    ? window.spGetAppBaseUrl()
+    : location.href.replace(/\/[^/]*(\?.*)?$/, '');
+  return fetch(base + '/l10n/print/strings.en.json', { cache: 'no-cache' })
+    .then(function(r) {
+      if (!r.ok) {
+        return {};
+      }
+      return r.json();
+    })
+    .catch(function() {
+      return {};
+    })
+    .then(function(json) {
+      if (!json || typeof json !== 'object' || Array.isArray(json)) {
+        return {};
+      }
+      return json;
+    });
+}
+
+function cloneL10nPatch(patch) {
+  if (patch == null) {
+    return null;
+  }
+  if (typeof patch === 'string') {
+    return { text: patch };
+  }
+  if (typeof patch === 'object') {
+    var o = {};
+    if (patch.text != null) {
+      o.text = String(patch.text);
+    }
+    if (patch.html != null) {
+      o.html = String(patch.html);
+    }
+    if (Object.keys(o).length) {
+      return o;
+    }
+  }
+  return { text: String(patch) };
+}
+
+function mergePrintL10nDict(enDict, langDict, overridesFlat) {
+  var out = {};
+  function layer(d) {
+    if (!d || typeof d !== 'object') {
+      return;
+    }
+    Object.keys(d).forEach(function(k) {
+      var p = cloneL10nPatch(d[k]);
+      if (p) {
+        out[k] = p;
+      }
+    });
+  }
+  layer(enDict);
+  layer(langDict);
+  if (overridesFlat && typeof overridesFlat === 'object') {
+    Object.keys(overridesFlat).forEach(function(k) {
+      var v = overridesFlat[k];
+      if (v == null || v === '') {
+        return;
+      }
+      out[k] = { text: String(v) };
+    });
+  }
+  return out;
+}
+
+function rebuildMergedL10nDict(batch, urlLangNorm) {
+  var overrides = VoucherSDK.getPrintL10nOverrides(batch, urlLangNorm || '');
+  window.spL10nDict = mergePrintL10nDict(
+    window.spL10nEnDict || {},
+    window.spL10nLangDict || {},
+    overrides
+  );
+  if (typeof window.spMakeT === 'function') {
+    window.spL10nT = window.spMakeT(window.spL10nDict || {});
+  } else {
+    window.spL10nT = function(k) {
+      return k;
+    };
+  }
+  return window.spL10nDict;
+}
+
+function applyPrintI18nToVoucherRoots(batch) {
+  var dict = window.spL10nDict || {};
+  var refs = document.getElementById('sp-print-expiry-refs');
+  if (refs && typeof window.applyDomI18n === 'function') {
+    window.applyDomI18n(refs, dict);
+  }
+  document.querySelectorAll('.voucher-card-screen, .voucher-card-print').forEach(function(card) {
+    if (typeof window.applyDomI18n === 'function') {
+      window.applyDomI18n(card, dict);
+    }
+    applyExpiryPlaceholder(card, batch.expiryLabel);
+  });
+}
+
+function uninstallLiveTranslationDots(root) {
+  if (!root) {
+    return;
+  }
+  root.querySelectorAll('.sp-l10n-edit-dot').forEach(function(n) {
+    n.remove();
+  });
+  root.querySelectorAll('.sp-i18n-with-dot').forEach(function(n) {
+    n.classList.remove('sp-i18n-with-dot');
+  });
+}
+
+function installLiveTranslationDots(batch, urlLangNorm) {
+  var grid = document.getElementById('voucher-grid');
+  if (!grid) {
+    return;
+  }
+  var firstCard = grid.querySelector('.voucher-card-screen');
+  if (!firstCard) {
+    return;
+  }
+  uninstallLiveTranslationDots(firstCard);
+  var flat = VoucherSDK.getPrintL10nOverrides(batch, urlLangNorm || '');
+  firstCard.querySelectorAll('[data-i18n]').forEach(function(el) {
+    var i18nKey = el.getAttribute('data-i18n');
+    if (!i18nKey) {
+      return;
+    }
+    var dotHost = el.closest('.sp-l10n-dot-host');
+    if (!dotHost) {
+      dotHost = el;
+    }
+    dotHost.classList.add('sp-i18n-with-dot');
+    var dot = document.createElement('button');
+    dot.type = 'button';
+    var overridden = flat[i18nKey] != null && String(flat[i18nKey]).trim() !== '';
+    dot.className =
+      'sp-l10n-edit-dot no-print ' +
+      (overridden ? 'sp-l10n-edit-dot--overridden' : 'sp-l10n-edit-dot--default');
+    dot.setAttribute('aria-label', 'Edit translation: ' + i18nKey);
+    dot.title = 'Edit translation';
+    dot.addEventListener('click', function(ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      openPrintL10nEditDialog(batch, urlLangNorm, i18nKey);
+    });
+    dotHost.appendChild(dot);
+  });
+}
+
+function defaultTemplateTextFromDom(i18nKey) {
+  var tpl = document.getElementById('tpl-voucher-card-screen');
+  if (!tpl) {
+    return '';
+  }
+  var frag = document.importNode(tpl.content, true);
+  var found = null;
+  frag.querySelectorAll('[data-i18n]').forEach(function(el) {
+    if (el.getAttribute('data-i18n') === i18nKey) {
+      found = el;
+    }
+  });
+  return found ? found.textContent : '';
+}
+
+function getEditableTemplateString(i18nKey, batch, urlLangNorm) {
+  var merged = mergePrintL10nDict(
+    window.spL10nEnDict || {},
+    window.spL10nLangDict || {},
+    VoucherSDK.getPrintL10nOverrides(batch, urlLangNorm || '')
+  );
+  var p = merged[i18nKey];
+  if (p && typeof p === 'object' && p.text != null) {
+    return String(p.text);
+  }
+  if (typeof p === 'string') {
+    return p;
+  }
+  return defaultTemplateTextFromDom(i18nKey);
+}
+
+var spL10nEditContext = null;
+
+function closePrintL10nEditDialog() {
+  var ov = document.getElementById('sp-l10n-edit-overlay');
+  if (ov) {
+    ov.style.display = 'none';
+    ov.setAttribute('aria-hidden', 'true');
+  }
+  spL10nEditContext = null;
+}
+
+function openPrintL10nEditDialog(batch, urlLangNorm, i18nKey) {
+  var overlay = document.getElementById('sp-l10n-edit-overlay');
+  if (!overlay) {
+    return;
+  }
+  spL10nEditContext = { batchId: batch.id, urlLangNorm: urlLangNorm || '' };
+  overlay.dataset.i18nKey = i18nKey;
+  var keyEl = document.getElementById('sp-l10n-edit-key');
+  var ta = document.getElementById('sp-l10n-edit-text');
+  var hint = document.getElementById('sp-l10n-edit-hint');
+  if (keyEl) {
+    keyEl.textContent = i18nKey;
+  }
+  if (ta) {
+    ta.value = getEditableTemplateString(i18nKey, batch, urlLangNorm);
+  }
+  if (hint) {
+    hint.style.display = i18nKey === 'print.voucher.expiryLine' ? 'block' : 'none';
+  }
+  overlay.style.display = 'flex';
+  overlay.setAttribute('aria-hidden', 'false');
+  if (ta) {
+    ta.focus();
+    ta.select();
+  }
+}
+
+/** Set by syncDownloadL10nOverridesButton for the download handler. */
+var spL10nExportCtx = { batchId: '', urlLangNorm: '' };
+
+function flatOverridesToPackShape(flat) {
+  var out = {};
+  if (!flat || typeof flat !== 'object') {
+    return out;
+  }
+  Object.keys(flat).sort().forEach(function(k) {
+    var v = flat[k];
+    if (v != null && v !== '') {
+      out[k] = { text: String(v) };
+    }
+  });
+  return out;
+}
+
+function syncDownloadL10nOverridesButton(batch, urlLangNorm) {
+  var btn = document.getElementById('btn-download-l10n-overrides');
+  if (!btn) {
+    return;
+  }
+  var state = VoucherSDK.loadState();
+  var b = state.batches.find(function(x) {
+    return x.id === batch.id;
+  });
+  if (!b) {
+    btn.disabled = true;
+    spL10nExportCtx = { batchId: '', urlLangNorm: '' };
+    return;
+  }
+  var flat = VoucherSDK.getPrintL10nOverrides(b, urlLangNorm || '');
+  var n = Object.keys(flat).filter(function(k) {
+    return flat[k] != null && String(flat[k]).trim() !== '';
+  }).length;
+  if (n === 0) {
+    btn.disabled = true;
+    spL10nExportCtx = { batchId: '', urlLangNorm: '' };
+    return;
+  }
+  spL10nExportCtx = { batchId: b.id, urlLangNorm: urlLangNorm || '' };
+  btn.disabled = false;
+}
+
+function downloadSpPrintL10nOverrides() {
+  var btn = document.getElementById('btn-download-l10n-overrides');
+  if (btn && btn.disabled) {
+    return;
+  }
+  var bid = spL10nExportCtx.batchId;
+  var lang = spL10nExportCtx.urlLangNorm;
+  if (!bid) {
+    return;
+  }
+  var state = VoucherSDK.loadState();
+  var batch = state.batches.find(function(b) {
+    return b.id === bid;
+  });
+  if (!batch) {
+    return;
+  }
+  var flat = VoucherSDK.getPrintL10nOverrides(batch, lang);
+  var pack = flatOverridesToPackShape(flat);
+  if (Object.keys(pack).length === 0) {
+    return;
+  }
+  var safeLang = (lang || 'default').replace(/[^a-zA-Z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'default';
+  var name = 'print-l10n-overrides-' + safeLang + '.json';
+  var json = JSON.stringify(pack, null, 2);
+  var blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function() {
+    URL.revokeObjectURL(url);
+  }, 2500);
+}
+
+function bindPrintL10nEditDialog() {
+  var overlay = document.getElementById('sp-l10n-edit-overlay');
+  var dlg = document.getElementById('sp-l10n-edit-dialog');
+  var cancel = document.getElementById('sp-l10n-edit-cancel');
+  var save = document.getElementById('sp-l10n-edit-save');
+  var reset = document.getElementById('sp-l10n-edit-reset');
+  if (!overlay || !cancel || !save || !reset) {
+    return;
+  }
+  if (dlg) {
+    dlg.addEventListener('click', function(e) {
+      e.stopPropagation();
+    });
+  }
+  cancel.addEventListener('click', closePrintL10nEditDialog);
+  overlay.addEventListener('click', function(e) {
+    if (e.target === overlay) {
+      closePrintL10nEditDialog();
+    }
+  });
+  function applyEditFromDialog(clearOverride) {
+    if (!spL10nEditContext) {
+      return;
+    }
+    var key = overlay.dataset.i18nKey;
+    var ta = document.getElementById('sp-l10n-edit-text');
+    var text = clearOverride ? '' : (ta ? ta.value.trim() : '');
+    var state = VoucherSDK.loadState();
+    var batch = state.batches.find(function(b) {
+      return b.id === spL10nEditContext.batchId;
+    });
+    if (!batch) {
+      return;
+    }
+    if (text === '' || clearOverride) {
+      VoucherSDK.updatePrintL10nOverride(batch.id, spL10nEditContext.urlLangNorm, key, null);
+    } else {
+      VoucherSDK.updatePrintL10nOverride(batch.id, spL10nEditContext.urlLangNorm, key, text);
+    }
+    batch = VoucherSDK.loadState().batches.find(function(b) {
+      return b.id === spL10nEditContext.batchId;
+    });
+    if (!batch) {
+      closePrintL10nEditDialog();
+      return;
+    }
+    var langSnap = spL10nEditContext.urlLangNorm;
+    rebuildMergedL10nDict(batch, langSnap);
+    applyPrintI18nToVoucherRoots(batch);
+    installLiveTranslationDots(batch, langSnap);
+    syncDownloadL10nOverridesButton(batch, langSnap);
+    closePrintL10nEditDialog();
+  }
+  save.addEventListener('click', function() {
+    applyEditFromDialog(false);
+  });
+  reset.addEventListener('click', function() {
+    applyEditFromDialog(true);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', function() {
   bindPrintLangPanelToggle();
+  bindPrintL10nEditDialog();
 
-  function afterL10n() {
+  if (!batchId) {
+    hidePrintLangUi();
+    showError('No batch ID provided. Go back and create vouchers first.');
+    return;
+  }
+
+  var state = VoucherSDK.loadState();
+  var batch = null;
+  for (var i = 0; i < state.batches.length; i++) {
+    if (state.batches[i].id === batchId) {
+      batch = state.batches[i];
+      break;
+    }
+  }
+
+  if (!batch) {
+    hidePrintLangUi();
+    console.error('Batch lookup failed. URL batchId:', batchId,
+      '| Batches in state:', state.batches.map(function(b) { return b.id; }));
+    showError('Batch not found in local storage. It may have been deleted.');
+    return;
+  }
+
+  var serverUrl = state.serverUrl;
+  var frontendUrl = state.frontendUrl;
+
+  var params = new URLSearchParams(window.location.search);
+  var urlLang = '';
+  if (typeof window.spNormalizeLang === 'function') {
+    urlLang = window.spNormalizeLang(params.get('lang') || '') || '';
+  }
+  window.spL10nLangActive = Boolean(urlLang);
+
+  var enP = fetchPrintEnDict();
+  var l10nP = typeof window.spInitL10n === 'function'
+    ? window.spInitL10n()
+    : Promise.resolve({ dict: {}, lang: '' });
+
+  Promise.all([enP, l10nP]).then(function(pair) {
+    window.spL10nEnDict = pair[0];
+    var b = pair[1];
+    window.spL10nLangDict = b.dict || {};
+
+    rebuildMergedL10nDict(batch, urlLang);
+
     var expiryRefs = document.getElementById('sp-print-expiry-refs');
     if (expiryRefs && typeof window.applyDomI18n === 'function') {
       window.applyDomI18n(expiryRefs, window.spL10nDict || {});
     }
 
-    if (!batchId) {
-      showError('No batch ID provided. Go back and create vouchers first.');
-      return;
-    }
-
-    var state = VoucherSDK.loadState();
-    var batch = null;
-    for (var i = 0; i < state.batches.length; i++) {
-      if (state.batches[i].id === batchId) { batch = state.batches[i]; break; }
-    }
-
-    if (!batch) {
-      console.error('Batch lookup failed. URL batchId:', batchId,
-        '| Batches in state:', state.batches.map(function(b){ return b.id; }));
-      showError('Batch not found in local storage. It may have been deleted.');
-      return;
-    }
-
-    var serverUrl = state.serverUrl;
-    var frontendUrl = state.frontendUrl;
-
     document.getElementById('toolbar-title').textContent = batch.name;
-    document.getElementById('toolbar-meta').textContent  =
+    document.getElementById('toolbar-meta').textContent =
       batch.vouchers.length + ' vouchers · expires ' + formatExpiryLabelForL10n(batch.expiryLabel) + ' after funding';
 
-    var params = new URLSearchParams(window.location.search);
-    var urlLang = '';
-    if (typeof window.spNormalizeLang === 'function') {
-      urlLang = window.spNormalizeLang(params.get('lang') || '') || '';
-    }
     var vInput = document.getElementById('print-voucher-lang');
     var cInput = document.getElementById('print-claim-lang');
     if (vInput) {
@@ -280,22 +667,10 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     renderAll(batch, serverUrl, frontendUrl);
+    installLiveTranslationDots(batch, urlLang);
+    syncDownloadL10nOverridesButton(batch, urlLang);
     syncCardThemeButtons();
     bindPrintLangControls(batch, serverUrl, frontendUrl);
-  }
-
-  if (typeof window.spInitL10n !== 'function') {
-    window.spL10nDict = {};
-    window.spL10nT = function (k) { return k; };
-    window.spL10nLangActive = false;
-    afterL10n();
-    return;
-  }
-  window.spInitL10n().then(function (b) {
-    window.spL10nDict = b.dict;
-    window.spL10nT = b.t;
-    window.spL10nLangActive = Boolean(b.lang);
-    afterL10n();
   });
 });
 
