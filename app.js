@@ -109,11 +109,19 @@ function printPageUrl(batchId, voucherLang) {
   return 'print.html' + hash;
 }
 
+/** Default batch label when the name field is empty: Batch yyyy/mm/dd (SA-style date). */
+function defaultBatchNameFromDate(d) {
+  var y = d.getFullYear();
+  var m = String(d.getMonth() + 1).padStart(2, '0');
+  var day = String(d.getDate()).padStart(2, '0');
+  return 'Batch ' + y + '/' + m + '/' + day;
+}
+
 function handleCreate() {
   var btn   = document.getElementById('btn-create');
   var errEl = document.getElementById('create-error');
   var name  = document.getElementById('create-name').value.trim()
-              || ('Batch ' + new Date().toLocaleDateString());
+              || defaultBatchNameFromDate(new Date());
   var claimLang = document.getElementById('create-claim-lang').value.trim();
   var voucherLang = document.getElementById('create-voucher-lang').value.trim();
 
