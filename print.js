@@ -22,33 +22,54 @@ function buildClaimUrl(appBase, serverUrl, secret) {
 // Main
 // ---------------------------------------------------------------------------
 document.addEventListener('DOMContentLoaded', function() {
-  if (!batchId) {
-    showError('No batch ID provided. Go back and create vouchers first.');
+  function afterL10n() {
+    var expiryRefs = document.getElementById('sp-print-expiry-refs');
+    if (expiryRefs && typeof window.applyDomI18n === 'function') {
+      window.applyDomI18n(expiryRefs, window.spL10nDict || {});
+    }
+
+    if (!batchId) {
+      showError('No batch ID provided. Go back and create vouchers first.');
+      return;
+    }
+
+    var state = VoucherSDK.loadState();
+    var batch = null;
+    for (var i = 0; i < state.batches.length; i++) {
+      if (state.batches[i].id === batchId) { batch = state.batches[i]; break; }
+    }
+
+    if (!batch) {
+      console.error('Batch lookup failed. URL batchId:', batchId,
+        '| Batches in state:', state.batches.map(function(b){ return b.id; }));
+      showError('Batch not found in local storage. It may have been deleted.');
+      return;
+    }
+
+    var serverUrl = state.serverUrl;
+    var appBase   = getAppBaseUrl();
+
+    document.getElementById('toolbar-title').textContent = batch.name;
+    document.getElementById('toolbar-meta').textContent  =
+      batch.vouchers.length + ' vouchers · expires ' + formatExpiryLabelForL10n(batch.expiryLabel) + ' after funding';
+
+    renderAll(batch, serverUrl, appBase);
+    syncCardThemeButtons();
+  }
+
+  if (typeof window.spInitL10n !== 'function') {
+    window.spL10nDict = {};
+    window.spL10nT = function (k) { return k; };
+    window.spL10nLangActive = false;
+    afterL10n();
     return;
   }
-
-  var state = VoucherSDK.loadState();
-  var batch = null;
-  for (var i = 0; i < state.batches.length; i++) {
-    if (state.batches[i].id === batchId) { batch = state.batches[i]; break; }
-  }
-
-  if (!batch) {
-    console.error('Batch lookup failed. URL batchId:', batchId,
-      '| Batches in state:', state.batches.map(function(b){ return b.id; }));
-    showError('Batch not found in local storage. It may have been deleted.');
-    return;
-  }
-
-  var serverUrl = state.serverUrl;
-  var appBase   = getAppBaseUrl();
-
-  document.getElementById('toolbar-title').textContent = batch.name;
-  document.getElementById('toolbar-meta').textContent  =
-    batch.vouchers.length + ' vouchers · expires ' + batch.expiryLabel + ' after funding';
-
-  renderAll(batch, serverUrl, appBase);
-  syncCardThemeButtons();
+  window.spInitL10n().then(function (b) {
+    window.spL10nDict = b.dict;
+    window.spL10nT = b.t;
+    window.spL10nLangActive = Boolean(b.lang);
+    afterL10n();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -116,32 +137,75 @@ function renderAll(batch, serverUrl, appBase) {
 }
 
 // ---------------------------------------------------------------------------
+// Expiry label: "<number> <unit>" with localizable units when lang is set
+// ---------------------------------------------------------------------------
+var SP_EXPIRY_UNIT_RE = /^(\d+)\s+(day|days|week|weeks|month|months)$/i;
+
+function expiryUnitDisplayWord(unitLower) {
+  var refs = document.getElementById('sp-print-expiry-refs');
+  if (!refs) {
+    return unitLower;
+  }
+  var el = refs.querySelector('[data-sp-expiry-unit="' + unitLower + '"]');
+  return el ? el.textContent.trim() : unitLower;
+}
+
+function formatExpiryLabelForL10n(raw) {
+  if (!window.spL10nLangActive) {
+    return String(raw);
+  }
+  var m = String(raw).trim().match(SP_EXPIRY_UNIT_RE);
+  if (!m) {
+    return String(raw);
+  }
+  var num = m[1];
+  var unit = m[2].toLowerCase();
+  return num + ' ' + expiryUnitDisplayWord(unit);
+}
+
+// ---------------------------------------------------------------------------
+// Voucher card l10n: {expiry} in template (applyDomI18n does not substitute)
+// ---------------------------------------------------------------------------
+function applyExpiryPlaceholder(card, expiryLabel) {
+  var sub = formatExpiryLabelForL10n(expiryLabel);
+  card.querySelectorAll('[data-i18n="print.voucher.expiryLine"]').forEach(function (el) {
+    el.textContent = el.textContent.split('{expiry}').join(sub);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Screen card
 // ---------------------------------------------------------------------------
 function buildScreenCard(batch, v, num, fundLnurl, claimUrl) {
-  var card = document.createElement('div');
+  var tpl = document.getElementById('tpl-voucher-card-screen');
+  if (!tpl) {
+    return document.createElement('div');
+  }
+  var card = document.importNode(tpl.content, true).querySelector('.voucher-card-screen');
   card.className = 'voucher-card-screen theme-' + cardTheme;
   card.dataset.cardEl = 'true';
-  card.innerHTML =
-    '<span class="voucher-num">#' + num + '</span>' +
-    '<div class="vc-qr-zone-screen">' +
-      '<div class="qr-wrap" id="fund-qr-' + (num - 1) + '"></div>' +
-      '<div class="vc-qr-label-screen">Top up code</div>' +
-    '</div>' +
-    '<div class="vc-sep-screen"></div>' +
-    '<div class="vc-center-screen">' +
-      '<span class="vc-bolt-screen">⚡</span>' +
-      '<div class="vc-title-screen">BITCOIN VOUCHER</div>' +
-      '<div class="vc-batch-name-screen">' + escHtml(batch.name) + '</div>' +
-      '<div class="vc-divider-screen"></div>' +
-      '<div class="vc-expiry-screen">Valid ' + batch.expiryLabel + ' from funding</div>' +
-      '<div class="vc-cta-screen">Scan to claim your sats →</div>' +
-    '</div>' +
-    '<div class="vc-sep-screen"></div>' +
-    '<div class="vc-qr-zone-screen">' +
-      '<div class="qr-wrap" id="claim-qr-' + (num - 1) + '"></div>' +
-      '<div class="vc-title-screen">VOUCHER</div>' +
-    '</div>';
+
+  var numEl = card.querySelector('.voucher-num');
+  if (numEl) {
+    numEl.textContent = '#' + num;
+  }
+  var fundWrap = card.querySelector('[data-sp-qr="fund"]');
+  var claimWrap = card.querySelector('[data-sp-qr="claim"]');
+  if (fundWrap) {
+    fundWrap.id = 'fund-qr-' + (num - 1);
+  }
+  if (claimWrap) {
+    claimWrap.id = 'claim-qr-' + (num - 1);
+  }
+  var nameEl = card.querySelector('.vc-batch-name-screen');
+  if (nameEl) {
+    nameEl.innerHTML = escHtml(batch.name);
+  }
+
+  if (typeof window.applyDomI18n === 'function') {
+    window.applyDomI18n(card, window.spL10nDict || {});
+  }
+  applyExpiryPlaceholder(card, batch.expiryLabel);
   return card;
 }
 
@@ -171,24 +235,31 @@ function buildPrintContent(batch, serverUrl, appBase) {
       var fundLnurl = VoucherSDK.fundLNURL(serverUrl, v.fundKey);
       var claimUrl  = buildClaimUrl(appBase, serverUrl, v.secret);
 
-      var card = document.createElement('div');
+      var tplPrint = document.getElementById('tpl-voucher-card-print');
+      var card = tplPrint
+        ? document.importNode(tplPrint.content, true).querySelector('.voucher-card-print')
+        : document.createElement('div');
       card.className = 'voucher-card-print theme-' + cardTheme;
       card.dataset.printCard = 'true';
-      card.innerHTML =
-        '<div class="vc-qr-zone"><div class="qr-wrap" id="pfund-qr-' + globalIdx + '"></div>' +
-          '<div class="vc-qr-label">Top up code</div></div>' +
-        '<div class="vc-separator"></div>' +
-        '<div class="vc-center">' +
-          '<span class="vc-bolt">⚡</span>' +
-          '<div class="vc-title">BITCOIN VOUCHER</div>' +
-          '<div class="vc-batch-name">' + escHtml(batch.name) + '</div>' +
-          '<div class="vc-divider"></div>' +
-          '<div class="vc-expiry">Valid ' + batch.expiryLabel + ' from funding</div>' +
-          '<div class="vc-cta">Scan the voucher to claim your sats →</div>' +
-        '</div>' +
-        '<div class="vc-separator"></div>' +
-        '<div class="vc-qr-zone"><div class="qr-wrap" id="pclaim-qr-' + globalIdx + '"></div>' +
-          '<div class="vc-title">VOUCHER</div></div>';
+
+      var pfund = card.querySelector('[data-sp-qr="fund"]');
+      var pclaim = card.querySelector('[data-sp-qr="claim"]');
+      if (pfund) {
+        pfund.id = 'pfund-qr-' + globalIdx;
+      }
+      if (pclaim) {
+        pclaim.id = 'pclaim-qr-' + globalIdx;
+      }
+      var batchNameEl = card.querySelector('.vc-batch-name');
+      if (batchNameEl) {
+        batchNameEl.innerHTML = escHtml(batch.name);
+      }
+
+      if (typeof window.applyDomI18n === 'function') {
+        window.applyDomI18n(card, window.spL10nDict || {});
+      }
+      applyExpiryPlaceholder(card, batch.expiryLabel);
+
       sheet.appendChild(card);
 
       (function(fi, ci, fl, cu) {

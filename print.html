@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Print Vouchers — Satoshi Print</title>
-  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="style.css?v=20">
   <!-- QR code library -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
@@ -244,10 +244,69 @@
   </div>
 </div>
 
+<!-- Print template first so extract-html-l10n records one default per shared data-i18n id -->
+<template id="tpl-voucher-card-print">
+  <div class="voucher-card-print" data-print-card="true">
+    <div class="vc-qr-zone">
+      <div class="qr-wrap" data-sp-qr="fund"></div>
+      <div class="vc-qr-label" data-i18n="print.voucher.topUpLabel">Top up code</div>
+    </div>
+    <div class="vc-separator"></div>
+    <div class="vc-center">
+      <span class="vc-bolt">⚡</span>
+      <div class="vc-title" data-i18n="print.voucher.titleMain">BITCOIN VOUCHER</div>
+      <div class="vc-batch-name"></div>
+      <div class="vc-divider"></div>
+      <div class="vc-expiry" data-i18n="print.voucher.expiryLine">Valid {expiry} from funding</div>
+      <div class="vc-cta" data-i18n="print.voucher.cta">Scan to claim your sats →</div>
+    </div>
+    <div class="vc-separator"></div>
+    <div class="vc-qr-zone">
+      <div class="qr-wrap" data-sp-qr="claim"></div>
+      <div class="vc-title" data-i18n="print.voucher.claimQrTitle">VOUCHER</div>
+    </div>
+  </div>
+</template>
+
+<template id="tpl-voucher-card-screen">
+  <div class="voucher-card-screen" data-card-el="true">
+    <span class="voucher-num"></span>
+    <div class="vc-qr-zone-screen">
+      <div class="qr-wrap" data-sp-qr="fund"></div>
+      <div class="vc-qr-label-screen" data-i18n="print.voucher.topUpLabel">Top up code</div>
+    </div>
+    <div class="vc-sep-screen"></div>
+    <div class="vc-center-screen">
+      <span class="vc-bolt-screen">⚡</span>
+      <div class="vc-title-screen" data-i18n="print.voucher.titleMain">BITCOIN VOUCHER</div>
+      <div class="vc-batch-name-screen"></div>
+      <div class="vc-divider-screen"></div>
+      <div class="vc-expiry-screen" data-i18n="print.voucher.expiryLine">Valid {expiry} from funding</div>
+      <div class="vc-cta-screen" data-i18n="print.voucher.cta">Scan to claim your sats →</div>
+    </div>
+    <div class="vc-sep-screen"></div>
+    <div class="vc-qr-zone-screen">
+      <div class="qr-wrap" data-sp-qr="claim"></div>
+      <div class="vc-title-screen" data-i18n="print.voucher.claimQrTitle">VOUCHER</div>
+    </div>
+  </div>
+</template>
+
+<!-- English defaults + data-i18n for expiry duration units ("<n> <unit>"); patched before cards render -->
+<div id="sp-print-expiry-refs" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+  <span data-sp-expiry-unit="day" data-i18n="print.voucher.expiryUnit.day">day</span>
+  <span data-sp-expiry-unit="days" data-i18n="print.voucher.expiryUnit.days">days</span>
+  <span data-sp-expiry-unit="week" data-i18n="print.voucher.expiryUnit.week">week</span>
+  <span data-sp-expiry-unit="weeks" data-i18n="print.voucher.expiryUnit.weeks">weeks</span>
+  <span data-sp-expiry-unit="month" data-i18n="print.voucher.expiryUnit.month">month</span>
+  <span data-sp-expiry-unit="months" data-i18n="print.voucher.expiryUnit.months">months</span>
+</div>
+
 <!-- Print-only content is injected here by JS -->
 <div id="print-content" style="position:absolute;left:-9999px;top:0;width:210mm;"></div>
 
-<script src="voucher-sdk.js?v=18"></script>
-<script src="print.js?v=18"></script>
+<script src="js/i18n-runtime.js?v=20"></script>
+<script src="voucher-sdk.js?v=20"></script>
+<script src="print.js?v=20"></script>
 </body>
 </html>

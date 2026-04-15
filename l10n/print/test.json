@@ -1,0 +1,11 @@
+{
+  "print.voucher.topUpLabel": {
+    "text": "[TEST LANG] Top up code"
+  },
+  "print.voucher.cta": {
+    "text": "[TEST LANG] Scan to claim your sats →"
+  },
+  "print.voucher.expiryUnit.days": {
+    "text": "[TEST LANG] days"
+  }
+}
